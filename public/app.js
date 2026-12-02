@@ -69,6 +69,56 @@ function menuSection(menu, staff) {
   </section>`;
 }
 
+function briefFacts(brief) {
+  return `<dl class="brief-facts">
+    <dt>Goal</dt><dd>${escape(brief.goal)}</dd>
+    ${brief.timing === null ? '' : `<dt>Timing</dt><dd>${escape(brief.timing)}</dd>`}
+    ${brief.budget_rupees === null ? '' : `<dt>Budget</dt><dd>${brief.budget_rupees ? rupees.format(brief.budget_rupees) : 'No paid promotion'}</dd>`}
+    ${brief.version < 3 ? '' : `<dt>Featured dish</dt><dd>${escape(brief.dish_name ?? 'No specific dish')}</dd>`}
+  </dl>`;
+}
+
+function campaignAnswer(question) {
+  if (question.field === 'timing') {
+    return '<input id="campaign-answer" name="value" required maxlength="160" placeholder="e.g. Weekday lunch, 7–11 December">';
+  }
+  if (question.field === 'budget') {
+    const hint = question.suggestedBudget === null ? 'Enter 0 for a promotion with no ad spend.' :
+      'We found ' + rupees.format(question.suggestedBudget) + ' in your goal. Confirm or change it.';
+    return `<input id="campaign-answer" name="value" type="text" inputmode="numeric" required pattern="[0-9]{1,7}"
+      maxlength="7" value="${question.suggestedBudget ?? ''}" aria-describedby="campaign-budget-hint">
+      <p id="campaign-budget-hint" class="muted">${hint}</p>`;
+  }
+  return `<select id="campaign-answer" name="value">
+    <option value="">No specific dish</option>
+    ${question.options.map(dish => `<option value="${dish.id}">${escape(dish.name)} · ${rupees.format(dish.price_paise / 100)}</option>`).join('')}
+  </select>`;
+}
+
+function campaignSection({ current, completed, provider }) {
+  return `<section class="card campaign" aria-labelledby="campaign-title">
+    <div class="card-top"><h2 id="campaign-title">Plan a promotion</h2>${provider === 'demo' ? '<span class="label muted">Demo assistant</span>' : ''}</div>
+    ${current ? `
+      ${briefFacts(current)}
+      <form data-brief-id="${current.id}" data-version="${current.version}" data-field="${current.question.field}">
+        <label for="campaign-answer">${escape(current.question.prompt)}</label>
+        ${campaignAnswer(current.question)}
+        <button>${current.question.field === 'dishId' ? 'Save campaign brief' : 'Continue'}</button>
+      </form>` : `
+      <form id="start-campaign">
+        <label for="campaign-goal">What do you want to promote?</label>
+        <textarea id="campaign-goal" name="goal" required maxlength="500" rows="3"
+          placeholder="e.g. Bring in more people for weekday lunch. My budget is ₹3,000."></textarea>
+        <button>Start campaign brief</button>
+      </form>`}
+    ${completed.length ? `<section class="campaign-history" aria-label="Saved campaign briefs"><h3>Saved campaign briefs</h3>
+      ${completed.map((brief, index) => `<details ${index === 0 ? 'open' : ''}>
+        <summary>${escape(brief.goal)}</summary>${briefFacts(brief)}
+      </details>`).join('')}
+    </section>` : ''}
+  </section>`;
+}
+
 function requestList(requests, staff) {
   if (!requests.length) return '<p class="muted">No requests yet.</p>';
   return requests.map(request => `
@@ -86,7 +136,7 @@ function requestList(requests, staff) {
 }
 
 async function render() {
-  const { role, restaurant, requests, menu } = await api('/api/workspace');
+  const { role, restaurant, requests, menu, campaigns } = await api('/api/workspace');
   if (!role) {
     workspace.innerHTML = `
       <section class="hero">
@@ -95,7 +145,7 @@ async function render() {
         <p>Try MarketMate as a restaurant owner or as the team member helping them.</p>
       </section>
       <div class="grid">
-        <section class="card"><h2>Restaurant owner</h2><p>Open your restaurant workspace and ask Niro for help with a promotion.</p><button data-role="owner">Open owner demo</button></section>
+        <section class="card"><h2>Restaurant owner</h2><p>Plan a promotion or ask Niro for help.</p><button data-role="owner">Open owner demo</button></section>
         <section class="card"><h2>MarketMate team</h2><p>See what the restaurant needs and reply to open support requests.</p><button data-role="staff">Open team demo</button></section>
       </div>`;
   } else {
@@ -108,6 +158,7 @@ async function render() {
         <p>${staff ? escape(restaurant.name) + ' · ' + openCount + ' awaiting reply' : escape(restaurant.location) + ' · ' + escape(restaurant.cuisine)}</p>
       </section>
       <div class="grid">
+        ${staff ? '' : campaignSection(campaigns)}
         ${staff ? '' : `<section class="card support"><h2>Get human help</h2>
           <p>Tell the Niro team what you need. A team member can reply here.</p>
           <form id="ask"><label for="message">What would you like help with?</label>
@@ -162,6 +213,26 @@ workspace.addEventListener('submit', event => {
   const form = event.target;
   const data = new FormData(form);
   act(event.submitter, async () => {
+    if (form.id === 'start-campaign') {
+      await api('/api/campaigns', { goal: data.get('goal') });
+      await render();
+      workspace.querySelector('#campaign-answer')?.focus();
+      return;
+    }
+    if ('briefId' in form.dataset) {
+      const { briefId, version, field } = form.dataset;
+      const input = data.get('value');
+      const value = field === 'dishId' ? (input ? Number(input) : null) : input.trim();
+      const result = await api('/api/campaigns/' + briefId + '/answer', { version: Number(version), field, value });
+      await render();
+      if (result.current) {
+        workspace.querySelector('#campaign-answer')?.focus();
+      } else {
+        feedback.textContent = 'Campaign brief saved.';
+        workspace.querySelector('.campaign-history summary')?.focus();
+      }
+      return;
+    }
     if (form.id === 'profile') {
       await api('/api/restaurant', Object.fromEntries(data));
       feedback.textContent = 'Restaurant details saved.';

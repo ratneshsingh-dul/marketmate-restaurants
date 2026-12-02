@@ -49,3 +49,16 @@ summary { cursor: pointer; }
 .availability { display: flex; gap: .5rem; align-items: center; grid-column: 1 / -1; }
 .menu-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
 .menu-actions button { margin: 0; }
+
+.campaign { border-color: #9db3a4; }
+.campaign select {
+  display: block;
+  width: 100%;
+  font: inherit;
+  padding: .65rem .7rem;
+  border: 1px solid #8e9d90;
+  border-radius: .55rem;
+}
+.brief-facts { margin: .9rem 0; }
+.campaign-history { margin-top: 1.25rem; border-top: 1px solid #dbe1d7; }
+.campaign-history details { margin-top: .65rem; overflow-wrap: anywhere; }
