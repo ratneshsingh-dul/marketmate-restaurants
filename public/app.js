@@ -39,6 +39,36 @@ function restaurantProfile(restaurant, staff) {
   return `<section class="card"><h2>Restaurant details</h2>${details}</section>`;
 }
 
+const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 });
+
+function menuForm(item) {
+  const key = item?.id ?? 'new';
+  return `<form data-menu-id="${key}" class="field-grid">
+    <div><label for="dish-${key}">Dish name</label>
+      <input id="dish-${key}" name="name" maxlength="100" required value="${escape(item?.name ?? '')}"></div>
+    <div><label for="price-${key}">Price (₹)</label>
+      <input id="price-${key}" name="price" inputmode="decimal" required maxlength="8"
+        pattern="[0-9]{1,5}([.][0-9]{1,2})?" value="${item ? (item.price_paise / 100).toFixed(2) : ''}"></div>
+    <label class="availability"><input type="checkbox" name="available" ${(item?.available ?? true) ? 'checked' : ''}> Available to promote</label>
+    <div class="menu-actions">
+      <button>${item ? 'Save dish' : 'Add dish'}</button>
+      ${item ? '<button type="button" class="secondary" data-remove="' + key + '">Remove dish</button>' : ''}
+    </div>
+  </form>`;
+}
+
+function menuSection(menu, staff) {
+  const items = menu.map(item => {
+    const label = `<strong>${escape(item.name)}</strong> <span class="menu-meta">${rupees.format(item.price_paise / 100)} · ${item.available ? 'Available' : 'Unavailable'}</span>`;
+    return staff ? `<li>${label}</li>` :
+      `<li><details><summary>${label}</summary>${menuForm(item)}</details></li>`;
+  }).join('');
+  return `<section class="card"><h2>Menu</h2>
+    ${items ? '<ul class="menu-list">' + items + '</ul>' : '<p class="muted">No dishes yet.</p>'}
+    ${staff ? '' : '<details class="add-dish"><summary>Add a dish</summary>' + menuForm() + '</details>'}
+  </section>`;
+}
+
 function requestList(requests, staff) {
   if (!requests.length) return '<p class="muted">No requests yet.</p>';
   return requests.map(request => `
@@ -56,7 +86,7 @@ function requestList(requests, staff) {
 }
 
 async function render() {
-  const { role, restaurant, requests } = await api('/api/workspace');
+  const { role, restaurant, requests, menu } = await api('/api/workspace');
   if (!role) {
     workspace.innerHTML = `
       <section class="hero">
@@ -87,6 +117,7 @@ async function render() {
         <section class="card"><div class="card-top"><h2>${staff ? 'Restaurant requests' : 'Your requests'}</h2><button class="secondary" data-refresh>Refresh</button></div>
           ${requestList(requests, staff)}</section>
         ${restaurantProfile(restaurant, staff)}
+        ${menuSection(menu, staff)}
       </div>`;
   }
   workspace.setAttribute('aria-busy', 'false');
@@ -105,8 +136,17 @@ async function act(control, action) {
 }
 
 workspace.addEventListener('click', event => {
-  const control = event.target.closest('[data-role], [data-refresh]');
+  const control = event.target.closest('[data-role], [data-refresh], [data-remove]');
   if (!control) return;
+  if ('remove' in control.dataset) {
+    if (!window.confirm('Remove this dish from the menu?')) return;
+    act(control, async () => {
+      await api('/api/menu/' + control.dataset.remove + '/remove', {});
+      await render();
+      feedback.textContent = 'Dish removed.';
+    });
+    return;
+  }
   act(control, async () => {
     if ('role' in control.dataset) {
       await api('/api/session', { role: control.dataset.role || null });
@@ -125,6 +165,12 @@ workspace.addEventListener('submit', event => {
     if (form.id === 'profile') {
       await api('/api/restaurant', Object.fromEntries(data));
       feedback.textContent = 'Restaurant details saved.';
+    } else if ('menuId' in form.dataset) {
+      const isNew = form.dataset.menuId === 'new';
+      await api(isNew ? '/api/menu' : '/api/menu/' + form.dataset.menuId, {
+        name: data.get('name'), price: data.get('price').trim(), available: data.has('available'),
+      });
+      feedback.textContent = isNew ? 'Dish added to the menu.' : 'Dish changes saved.';
     } else if (form.id === 'ask') {
       await api('/api/requests', { message: data.get('message') });
       feedback.textContent = 'Your request was sent to the Niro team.';
