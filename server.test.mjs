@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createMarketMate } from './server.mjs';
 
-test('Day 1 records survive migration and owner edits and Niro replies persist after restart', async () => {
+test('workspace data and campaign intake survive migration and restart', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'marketmate-'));
   const database = join(directory, 'test.sqlite');
   let server;
@@ -88,6 +88,48 @@ test('Day 1 records survive migration and owner edits and Niro replies persist a
     assert.ok(!workspace.menu.some(item => item.id === menu[0].id));
     assert.deepEqual(workspace.menu.find(item => item.id === id),
       { id, name: dish.name, price_paise: 27950, available: false });
+
+    const goal = 'Bring in more weekday lunch customers. My budget is ₹3,000.';
+    const staffAfterRestart = await login('staff');
+    assert.equal((await call('/api/campaigns', { goal }, staffAfterRestart)).status, 403);
+    assert.equal((await call('/api/campaigns', { goal: ' ' }, ownerAfterRestart)).status, 400);
+    const started = await call('/api/campaigns', { goal }, ownerAfterRestart);
+    assert.equal(started.status, 201);
+    const draft = await started.json();
+    assert.equal(draft.provider, 'demo');
+    assert.equal(draft.current.question.field, 'timing');
+    assert.equal((await call('/api/campaigns', { goal }, ownerAfterRestart)).status, 409);
+    const answerPath = '/api/campaigns/' + draft.current.id + '/answer';
+    const timing = { version: 0, field: 'timing', value: 'Weekday lunches, 7–11 December' };
+    const afterTiming = await call(answerPath, timing, ownerAfterRestart);
+    assert.equal(afterTiming.status, 200);
+    assert.equal((await afterTiming.json()).current.question.suggestedBudget, 3000);
+    assert.equal((await call(answerPath, timing, ownerAfterRestart)).status, 409);
+    await stop();
+    await start();
+    const ownerResumed = await login('owner');
+    const resumed = await (await call('/api/workspace', undefined, ownerResumed)).json();
+    assert.equal(resumed.campaigns.current.timing, timing.value);
+    assert.equal(resumed.campaigns.current.question.field, 'budget');
+    const budget = { version: 1, field: 'budget', value: '0' };
+    const afterBudget = await call(answerPath, budget, ownerResumed);
+    assert.equal(afterBudget.status, 200);
+    const { current } = await afterBudget.json();
+    assert.equal(current.budget_rupees, 0);
+    assert.ok(current.question.options.length > 0);
+    assert.ok(!current.question.options.some(item => item.id === id));
+
+    const chooseDish = { version: 2, field: 'dishId', value: id };
+    assert.equal((await call(answerPath, chooseDish, ownerResumed)).status, 400);
+    const selectedDish = current.question.options[0];
+    const saved = await call(answerPath, { ...chooseDish, value: selectedDish.id }, ownerResumed);
+    assert.equal(saved.status, 200);
+    const final = await saved.json();
+    assert.equal(final.current, null);
+    assert.equal(final.completed[0].dish_name, selectedDish.name);
+    const another = await call('/api/campaigns', { goal: 'Promote the weekend menu.' }, ownerResumed);
+    assert.equal(another.status, 201);
+    assert.equal((await another.json()).current.suggested_budget, null);
   } finally {
     if (server?.listening) await stop();
     await rm(directory, { recursive: true, force: true, maxRetries: 4 });

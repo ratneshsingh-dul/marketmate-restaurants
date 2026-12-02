@@ -1,6 +1,6 @@
 # MarketMate AI for Restaurants
 
-MarketMate is a restaurant marketing project with two ways to get help. The owner will be able to draft a promotion with a campaign assistant, or ask a person on the Niro team for help.
+MarketMate is a restaurant marketing project with two ways to get help. Owners can prepare a campaign brief with a guided assistant or ask a person on the Niro team for help.
 
 ## Run the local demo
 
@@ -20,7 +20,11 @@ The demo roles are intentionally available to anyone who can access the local ap
 
 In the owner workspace, fill in **Restaurant details** and save. Open a dish to edit its price or availability, or use **Add a dish**. The team workspace displays the saved profile and menu for reference. Existing Day 1 databases upgrade when the server starts, preserving support requests.
 
-Run `npm.cmd test` to verify the Day 1 database upgrade, profile and menu changes, persistence and demo role boundaries.
+Use **Plan a promotion** to describe a goal, add timing, confirm a rupee budget, and optionally choose an available dish. A zero budget means no paid promotion. Try “Bring in more weekday lunch customers. My budget is ₹3,000.” The demo prefills that amount for confirmation. Incomplete briefs resume after a restart and finished briefs appear under **Saved campaign briefs**.
+
+The default provider runs locally without a model or API key. It recognizes explicitly stated rupee budgets in common formats. The provider interface accepts a synchronous or asynchronous `suggestBudget(goal)` method, while the intake controls question order and validates confirmed answers. Day 4 will use the saved brief to prepare a campaign draft.
+
+Run `npm.cmd test` to verify the Day 1 database upgrade, profile and menu changes, campaign intake, persistence and demo role boundaries.
 
 ## Ten development sessions
 
