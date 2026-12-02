@@ -50,7 +50,7 @@ export function createMarketMate(databasePath) {
       id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
       message TEXT NOT NULL, reply TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
-    INSERT OR IGNORE INTO restaurants VALUES (1, 'The Tiffin Table', 'Pune, Maharashtra', 'Indian comfort food');
+    INSERT OR IGNORE INTO restaurants (id, name, location, cuisine) VALUES (1, 'The Tiffin Table', 'Pune, Maharashtra', 'Indian comfort food');
   `);
 
   setupRestaurantDetails(db);
