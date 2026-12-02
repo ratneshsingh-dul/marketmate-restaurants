@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import { listMenu, readRestaurant, saveMenuItem, removeMenuItem, saveRestaurant, setupRestaurantDetails } from './restaurant.mjs';
 
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -52,6 +53,8 @@ export function createMarketMate(databasePath) {
     INSERT OR IGNORE INTO restaurants VALUES (1, 'The Tiffin Table', 'Pune, Maharashtra', 'Indian comfort food');
   `);
 
+  setupRestaurantDetails(db);
+
   // Both demo roles belong to the same fictional restaurant. Sessions last until server restart.
   const sessions = new Map();
   const restaurantId = 1;
@@ -87,9 +90,28 @@ export function createMarketMate(databasePath) {
 
       if (request.method === 'GET' && path === '/api/workspace') {
         if (!role) return json(response, 200, { role: null });
-        const restaurant = db.prepare('SELECT name, location, cuisine FROM restaurants WHERE id = ?').get(restaurantId);
+        const restaurant = readRestaurant(db, restaurantId);
         const requests = db.prepare('SELECT id, message, reply, created_at FROM requests WHERE restaurant_id = ? ORDER BY id DESC').all(restaurantId);
-        return json(response, 200, { role, restaurant, requests });
+        return json(response, 200, { role, restaurant, requests, menu: listMenu(db, restaurantId) });
+      }
+
+      if (request.method === 'POST' && path === '/api/restaurant') {
+        if (role !== 'owner') return json(response, 403, { error: 'Only the owner can edit restaurant details.' });
+        saveRestaurant(db, restaurantId, await readJson(request));
+        return json(response, 200, { saved: true });
+      }
+
+      const menuPath = path.match(/^\/api\/menu(?:\/(\d+)(\/remove)?)?$/);
+      if (request.method === 'POST' && menuPath) {
+        if (role !== 'owner') return json(response, 403, { error: 'Only the owner can edit the menu.' });
+        const id = menuPath[1] ? Number(menuPath[1]) : null;
+        const body = await readJson(request);
+        if (menuPath[2]) {
+          removeMenuItem(db, restaurantId, id);
+          return json(response, 200, { saved: true });
+        }
+        const itemId = saveMenuItem(db, restaurantId, id, body);
+        return json(response, id === null ? 201 : 200, { id: itemId });
       }
 
       if (request.method === 'POST' && path === '/api/requests') {
