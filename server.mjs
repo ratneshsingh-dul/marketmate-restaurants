@@ -5,6 +5,8 @@ import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { listMenu, readRestaurant, saveMenuItem, removeMenuItem, saveRestaurant, setupRestaurantDetails } from './restaurant.mjs';
+import { answerBrief, campaignWorkspace, setupCampaignIntake, startBrief } from './campaign-intake.mjs';
+import { demoCampaignProvider } from './campaign-provider.mjs';
 
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -39,7 +41,7 @@ async function readJson(request) {
   }
 }
 
-export function createMarketMate(databasePath) {
+export function createMarketMate(databasePath, { campaignProvider = demoCampaignProvider } = {}) {
   const db = new DatabaseSync(databasePath);
   db.exec(`
     PRAGMA foreign_keys = ON;
@@ -54,6 +56,7 @@ export function createMarketMate(databasePath) {
   `);
 
   setupRestaurantDetails(db);
+  setupCampaignIntake(db);
 
   // Both demo roles belong to the same fictional restaurant. Sessions last until server restart.
   const sessions = new Map();
@@ -92,7 +95,21 @@ export function createMarketMate(databasePath) {
         if (!role) return json(response, 200, { role: null });
         const restaurant = readRestaurant(db, restaurantId);
         const requests = db.prepare('SELECT id, message, reply, created_at FROM requests WHERE restaurant_id = ? ORDER BY id DESC').all(restaurantId);
-        return json(response, 200, { role, restaurant, requests, menu: listMenu(db, restaurantId) });
+        const menu = listMenu(db, restaurantId);
+        const campaigns = role === 'owner' ? campaignWorkspace(db, restaurantId, menu, campaignProvider) : null;
+        return json(response, 200, { role, restaurant, requests, menu, campaigns });
+      }
+
+      const answerPath = path.match(/^\/api\/campaigns\/(\d+)\/answer$/);
+      if (request.method === 'POST' && (path === '/api/campaigns' || answerPath)) {
+        if (role !== 'owner') return json(response, 403, { error: 'Only the owner can prepare a campaign brief.' });
+        const body = await readJson(request);
+        if (!answerPath) {
+          await startBrief(db, restaurantId, body?.goal, campaignProvider);
+        } else {
+          answerBrief(db, restaurantId, Number(answerPath[1]), body, listMenu(db, restaurantId));
+        }
+        return json(response, answerPath ? 200 : 201, campaignWorkspace(db, restaurantId, listMenu(db, restaurantId), campaignProvider));
       }
 
       if (request.method === 'POST' && path === '/api/restaurant') {
