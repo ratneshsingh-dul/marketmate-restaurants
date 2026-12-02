@@ -31,3 +31,11 @@ textarea { display: block; width: 100%; padding: .7rem; border: 1px solid #8e9d9
 blockquote { margin: .7rem 0; padding: .65rem 1rem; background: #f0f3ec; border-radius: .55rem; }
 .muted { color: #4b5b4f; }
 #feedback:not(:empty) { border: 1px solid #bacbb5; background: #f8fcf2; padding: .75rem 1rem; margin-bottom: 1rem; border-radius: .65rem; }
+
+input { font: inherit; }
+input:not([type="checkbox"]) { width: 100%; padding: .65rem .7rem; border: 1px solid #8e9d90; border-radius: .55rem; }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 1rem; }
+.field-grid > :last-child { grid-column: 1 / -1; }
+dd { margin: .2rem 0 .65rem; overflow-wrap: anywhere; }
+dt { font-weight: 700; }
+.hero h1 { overflow-wrap: anywhere; }

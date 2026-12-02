@@ -17,6 +17,28 @@ function escape(value) {
   })[character]);
 }
 
+const profileFields = [
+  ['name', 'Restaurant name', 100, true],
+  ['location', 'Location', 140, true],
+  ['cuisine', 'Cuisine', 100, true],
+  ['hours', 'Opening hours', 160, false, 'e.g. Mon–Sat, 12–10 pm'],
+  ['contact', 'Public contact', 120, false, 'e.g. Business phone or email'],
+  ['language', 'Preferred language', 60, false, 'e.g. Marathi and English'],
+];
+
+function restaurantProfile(restaurant, staff) {
+  const details = staff ? `<dl>${profileFields.map(([key, label]) => `
+    <dt>${label}</dt><dd>${escape(restaurant[key] || 'Not provided')}</dd>`).join('')}</dl>` : `
+    <form id="profile" class="field-grid">
+      ${profileFields.map(([key, label, limit, required, placeholder]) => `
+        <div><label for="profile-${key}">${label}</label>
+        <input id="profile-${key}" name="${key}" maxlength="${limit}" value="${escape(restaurant[key])}"
+          ${required ? 'required' : ''} ${placeholder ? `placeholder="${placeholder}"` : ''}></div>`).join('')}
+      <div><button>Save restaurant details</button></div>
+    </form>`;
+  return `<section class="card"><h2>Restaurant details</h2>${details}</section>`;
+}
+
 function requestList(requests, staff) {
   if (!requests.length) return '<p class="muted">No requests yet.</p>';
   return requests.map(request => `
@@ -64,6 +86,7 @@ async function render() {
           </form></section>`}
         <section class="card"><div class="card-top"><h2>${staff ? 'Restaurant requests' : 'Your requests'}</h2><button class="secondary" data-refresh>Refresh</button></div>
           ${requestList(requests, staff)}</section>
+        ${restaurantProfile(restaurant, staff)}
       </div>`;
   }
   workspace.setAttribute('aria-busy', 'false');
@@ -99,7 +122,10 @@ workspace.addEventListener('submit', event => {
   const form = event.target;
   const data = new FormData(form);
   act(event.submitter, async () => {
-    if (form.id === 'ask') {
+    if (form.id === 'profile') {
+      await api('/api/restaurant', Object.fromEntries(data));
+      feedback.textContent = 'Restaurant details saved.';
+    } else if (form.id === 'ask') {
       await api('/api/requests', { message: data.get('message') });
       feedback.textContent = 'Your request was sent to the Niro team.';
     } else {
