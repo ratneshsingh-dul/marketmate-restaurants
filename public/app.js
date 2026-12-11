@@ -95,6 +95,27 @@ function campaignAnswer(question) {
   </select>`;
 }
 
+function draftView(draft) {
+  return `<div class="draft" tabindex="-1">
+    <h4>Campaign draft</h4>
+    <dl>
+      <dt>Proposed offer</dt><dd>${escape(draft.offer)}</dd>
+      <dt>Call to action</dt><dd>${escape(draft.callToAction)}</dd>
+      <dt>Budget proposal</dt>
+      <dd>${rupees.format(draft.budget.suggested)} suggested · ${rupees.format(draft.budget.reserve)} in reserve
+        · ${rupees.format(draft.budget.max)} maximum
+        <p>${escape(draft.budget.note)}</p>
+      </dd>
+    </dl>
+    <h5>Captions</h5>
+    ${draft.captions.map(caption => `<blockquote><strong>${escape(caption.label)}</strong><p>${escape(caption.text)}</p></blockquote>`).join('')}
+    <h5>Suggested posting schedule</h5>
+    <ol>${draft.schedule.map(step => `<li>${escape(step)}</li>`).join('')}</ol>
+    <h5>Check before posting</h5>
+    <ul>${draft.review.map(check => `<li>${escape(check)}</li>`).join('')}</ul>
+  </div>`;
+}
+
 function campaignSection({ current, completed, provider }) {
   return `<section class="card campaign" aria-labelledby="campaign-title">
     <div class="card-top"><h2 id="campaign-title">Plan a promotion</h2>${provider === 'demo' ? '<span class="label muted">Demo assistant</span>' : ''}</div>
@@ -112,8 +133,12 @@ function campaignSection({ current, completed, provider }) {
         <button>Start campaign brief</button>
       </form>`}
     ${completed.length ? `<section class="campaign-history" aria-label="Saved campaign briefs"><h3>Saved campaign briefs</h3>
-      ${completed.map((brief, index) => `<details ${index === 0 ? 'open' : ''}>
+      ${completed.map((brief, index) => `<details data-saved-brief="${brief.id}" ${index === 0 ? 'open' : ''}>
         <summary>${escape(brief.goal)}</summary>${briefFacts(brief)}
+        ${brief.draft ? draftView(brief.draft) : ''}
+        <button type="button" class="${brief.draft ? 'secondary' : ''}" data-draft="${brief.id}">
+          ${brief.draft ? 'Refresh draft from restaurant details' : 'Create campaign draft'}
+        </button>
       </details>`).join('')}
     </section>` : ''}
   </section>`;
@@ -187,8 +212,20 @@ async function act(control, action) {
 }
 
 workspace.addEventListener('click', event => {
-  const control = event.target.closest('[data-role], [data-refresh], [data-remove]');
+  const control = event.target.closest('[data-role], [data-refresh], [data-remove], [data-draft]');
   if (!control) return;
+  if ('draft' in control.dataset) {
+    const id = control.dataset.draft;
+    act(control, async () => {
+      await api('/api/campaigns/' + id + '/draft', {});
+      await render();
+      const brief = workspace.querySelector('[data-saved-brief="' + id + '"]');
+      brief.open = true;
+      brief.querySelector('.draft').focus();
+      feedback.textContent = 'Campaign draft saved for review.';
+    });
+    return;
+  }
   if ('remove' in control.dataset) {
     if (!window.confirm('Remove this dish from the menu?')) return;
     act(control, async () => {
