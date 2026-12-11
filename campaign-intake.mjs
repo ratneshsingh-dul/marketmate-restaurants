@@ -40,9 +40,12 @@ function questionFor(brief, menu) {
 
 export function campaignWorkspace(db, restaurantId, menu, provider) {
   const briefs = db.prepare(`
-    SELECT id, goal, timing, budget_rupees, suggested_budget, dish_id, dish_name, version
-    FROM campaign_briefs WHERE restaurant_id = ? ORDER BY id DESC
-  `).all(restaurantId);
+    SELECT b.*, d.content AS draft_content
+    FROM campaign_briefs b LEFT JOIN campaign_drafts d ON d.brief_id = b.id
+    WHERE b.restaurant_id = ? ORDER BY b.id DESC
+  `).all(restaurantId).map(({ draft_content, restaurant_id, ...brief }) => ({
+    ...brief, draft: draft_content ? JSON.parse(draft_content) : null,
+  }));
   const open = briefs.find(brief => brief.version < 3);
   return {
     provider: provider.name,

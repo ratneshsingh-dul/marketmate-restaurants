@@ -9,11 +9,6 @@ export function setupCampaignDrafts(db) {
   `);
 }
 
-export function readCampaignDraft(db, briefId) {
-  const row = db.prepare('SELECT content FROM campaign_drafts WHERE brief_id = ?').get(briefId);
-  return row ? JSON.parse(row.content) : null;
-}
-
 export function saveCampaignDraft(db, restaurantId, briefId, restaurant, menu) {
   const brief = db.prepare(`
     SELECT goal, timing, budget_rupees, dish_id, dish_name
