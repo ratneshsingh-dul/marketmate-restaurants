@@ -22,9 +22,11 @@ In the owner workspace, fill in **Restaurant details** and save. Open a dish to 
 
 Use **Plan a promotion** to describe a goal, add timing, confirm a rupee budget, and optionally choose an available dish. A zero budget means no paid promotion. Try “Bring in more weekday lunch customers. My budget is ₹3,000.” The demo prefills that amount for confirmation. Incomplete briefs resume after a restart and finished briefs appear under **Saved campaign briefs**.
 
-The default provider runs locally without a model or API key. It recognizes explicitly stated rupee budgets in common formats. The provider interface accepts a synchronous or asynchronous `suggestBudget(goal)` method, while the intake controls question order and validates confirmed answers. Day 4 will use the saved brief to prepare a campaign draft.
+The default provider runs locally without a model or API key. It recognizes explicitly stated rupee budgets in common formats. The provider interface accepts a synchronous or asynchronous `suggestBudget(goal)` method, while the intake controls question order and validates confirmed answers.
 
-Run `npm.cmd test` to verify the Day 1 database upgrade, profile and menu changes, campaign intake, persistence and demo role boundaries.
+Open a saved brief and select **Create campaign draft** to get a proposed offer, two English captions, a call to action, a suggested posting schedule, and a budget proposal. The local generator uses the saved timing and budget and the current restaurant profile and menu. It uses listed prices when a featured dish is available and asks for a review before posting. The proposed paid test uses 60% of the owner’s cap, rounded to whole rupees. A zero budget gives an organic-only plan. Drafts are saved as snapshots. Select **Refresh draft from restaurant details** to update a draft after a profile or menu change.
+
+Run `npm.cmd test` to verify the Day 1 database upgrade, profile and menu changes, campaign intake and draft generation, persistence and demo role boundaries.
 
 ## Ten development sessions
 

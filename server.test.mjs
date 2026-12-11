@@ -129,7 +129,46 @@ test('workspace data and campaign intake survive migration and restart', async (
     assert.equal(final.completed[0].dish_name, selectedDish.name);
     const another = await call('/api/campaigns', { goal: 'Promote the weekend menu.' }, ownerResumed);
     assert.equal(another.status, 201);
-    assert.equal((await another.json()).current.suggested_budget, null);
+    const next = (await another.json()).current;
+    assert.equal(next.suggested_budget, null);
+    const draftPath = '/api/campaigns/' + draft.current.id + '/draft';
+    assert.equal((await call(draftPath, {})).status, 403);
+    assert.equal((await call(draftPath, {}, await login('staff'))).status, 403);
+    assert.equal((await call('/api/campaigns/' + next.id + '/draft', {}, ownerResumed)).status, 404);
+    const generated = await call(draftPath, {}, ownerResumed);
+    assert.equal(generated.status, 200);
+    const { draft: campaign } = await generated.json();
+    assert.equal(campaign.objective, goal);
+    assert.equal(campaign.timing, timing.value);
+    assert.ok(campaign.offer.includes(selectedDish.name));
+    assert.match(campaign.offer, /listed menu price/);
+    assert.equal(campaign.captions.length, 2);
+    assert.equal(campaign.schedule.length, 2);
+    assert.deepEqual([campaign.budget.max, campaign.budget.suggested, campaign.budget.reserve], [0, 0, 0]);
+
+    const nextAnswer = '/api/campaigns/' + next.id + '/answer';
+    assert.equal((await call(nextAnswer, timing, ownerResumed)).status, 200);
+    assert.equal((await call(nextAnswer, { ...budget, value: '3000' }, ownerResumed)).status, 200);
+    assert.equal((await call(nextAnswer, { ...chooseDish, value: null }, ownerResumed)).status, 200);
+    const paid = await call('/api/campaigns/' + next.id + '/draft', {}, ownerResumed);
+    assert.equal(paid.status, 200);
+    const { draft: planned } = await paid.json();
+    assert.deepEqual([planned.budget.max, planned.budget.suggested, planned.budget.reserve], [3000, 1800, 1200]);
+    await stop();
+    await start();
+    const finalOwner = await login('owner');
+    const reopened = await (await call('/api/workspace', undefined, finalOwner)).json();
+    assert.deepEqual(reopened.campaigns.completed.find(item => item.id === draft.current.id).draft, campaign);
+
+    const updated = await call('/api/menu/' + selectedDish.id, {
+      name: selectedDish.name, price: String(selectedDish.price_paise / 100), available: false,
+    }, finalOwner);
+    assert.equal(updated.status, 200);
+    const refreshed = await call(draftPath, {}, finalOwner);
+    assert.equal(refreshed.status, 200);
+    const { draft: fallback } = await refreshed.json();
+    assert.ok(!fallback.offer.includes(selectedDish.name));
+    assert.ok(fallback.review.some(check => check.includes('now unavailable')));
   } finally {
     if (server?.listening) await stop();
     await rm(directory, { recursive: true, force: true, maxRetries: 4 });
