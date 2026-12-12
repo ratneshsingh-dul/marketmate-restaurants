@@ -50,6 +50,14 @@ export function makeCampaignDraft(brief, restaurant, dish) {
   return {
     objective: brief.goal,
     timing: brief.timing,
+    poster: {
+      brand: restaurantName,
+      headline: dish?.name ?? 'Come hungry',
+      price: dish ? money.format(dish.price_paise / 100) : '',
+      timing: brief.timing,
+      location: restaurant.location,
+      contact: restaurant.contact,
+    },
     offer: featured ? 'Feature ' + featured + ' at its listed menu price.' : 'Invite customers to visit and explore the menu.',
     callToAction,
     captions: [
