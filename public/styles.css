@@ -67,3 +67,17 @@ summary { cursor: pointer; }
 .draft h4 { font-size: 1.125rem; margin: 0 0 .8rem; }
 .draft h5 { font-size: 1rem; margin: 1rem 0 .5rem; }
 .draft li { margin-bottom: .42rem; }
+
+.poster-editor { margin-top: 1.2rem; padding-top: .8rem; border-top: 1px solid #dbe1d7; }
+.poster-editor summary { font-weight: 750; }
+.poster-controls { display: grid; gap: 1rem; margin-block: 1rem; }
+.poster-controls input[type="file"] { max-width: 100%; }
+.poster-canvas {
+  display: block;
+  width: min(100%, 26rem);
+  height: auto;
+  aspect-ratio: 4 / 5;
+  margin: 1rem auto;
+  border-radius: .4rem;
+}
+.poster-editor [role="status"]:empty { display: none; }

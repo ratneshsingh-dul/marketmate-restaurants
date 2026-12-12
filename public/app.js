@@ -1,3 +1,5 @@
+import { mountPosterEditors, posterEditor } from './poster-editor.js';
+
 const workspace = document.querySelector('#workspace');
 const feedback = document.querySelector('#feedback');
 
@@ -95,7 +97,7 @@ function campaignAnswer(question) {
   </select>`;
 }
 
-function draftView(draft) {
+function draftView(draft, id) {
   return `<div class="draft" tabindex="-1">
     <h4>Campaign draft</h4>
     <dl>
@@ -113,6 +115,7 @@ function draftView(draft) {
     <ol>${draft.schedule.map(step => `<li>${escape(step)}</li>`).join('')}</ol>
     <h5>Check before posting</h5>
     <ul>${draft.review.map(check => `<li>${escape(check)}</li>`).join('')}</ul>
+    ${posterEditor(draft.poster, id, escape)}
   </div>`;
 }
 
@@ -135,7 +138,7 @@ function campaignSection({ current, completed, provider }) {
     ${completed.length ? `<section class="campaign-history" aria-label="Saved campaign briefs"><h3>Saved campaign briefs</h3>
       ${completed.map((brief, index) => `<details data-saved-brief="${brief.id}" ${index === 0 ? 'open' : ''}>
         <summary>${escape(brief.goal)}</summary>${briefFacts(brief)}
-        ${brief.draft ? draftView(brief.draft) : ''}
+        ${brief.draft ? draftView(brief.draft, brief.id) : ''}
         <button type="button" class="${brief.draft ? 'secondary' : ''}" data-draft="${brief.id}">
           ${brief.draft ? 'Refresh draft from restaurant details' : 'Create campaign draft'}
         </button>
@@ -196,6 +199,7 @@ async function render() {
         ${menuSection(menu, staff)}
       </div>`;
   }
+  mountPosterEditors(workspace, campaigns?.completed ?? []);
   workspace.setAttribute('aria-busy', 'false');
 }
 
