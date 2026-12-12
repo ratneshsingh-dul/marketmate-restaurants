@@ -45,7 +45,7 @@ test('workspace data and campaign intake survive migration and restart', async (
     `);
     legacy.close();
     await start();
-    for (const path of ['/', '/styles.css', '/app.js']) assert.equal((await call(path)).status, 200);
+    for (const path of ['/', '/styles.css', '/app.js', '/poster.js', '/poster-editor.js']) assert.equal((await call(path)).status, 200);
     const owner = await login('owner');
     const staff = await login('staff');
     const message = 'Please help with weekday lunch.';
@@ -142,6 +142,12 @@ test('workspace data and campaign intake survive migration and restart', async (
     assert.equal(campaign.timing, timing.value);
     assert.ok(campaign.offer.includes(selectedDish.name));
     assert.match(campaign.offer, /listed menu price/);
+    assert.deepEqual(campaign.poster, {
+      brand: profile.name, headline: selectedDish.name,
+      price: new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 })
+        .format(selectedDish.price_paise / 100),
+      timing: timing.value, location: profile.location, contact: profile.contact,
+    });
     assert.equal(campaign.captions.length, 2);
     assert.equal(campaign.schedule.length, 2);
     assert.deepEqual([campaign.budget.max, campaign.budget.suggested, campaign.budget.reserve], [0, 0, 0]);
@@ -168,6 +174,8 @@ test('workspace data and campaign intake survive migration and restart', async (
     assert.equal(refreshed.status, 200);
     const { draft: fallback } = await refreshed.json();
     assert.ok(!fallback.offer.includes(selectedDish.name));
+    assert.equal(fallback.poster.price, '');
+    assert.notEqual(fallback.poster.headline, selectedDish.name);
     assert.ok(fallback.review.some(check => check.includes('now unavailable')));
   } finally {
     if (server?.listening) await stop();

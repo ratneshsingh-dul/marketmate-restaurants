@@ -119,7 +119,7 @@ function mount(editor, details, id) {
       status.textContent = error.message;
     } finally {
       exporting = false;
-      download.disabled = loading;
+      render(status.textContent);
     }
   });
 }
