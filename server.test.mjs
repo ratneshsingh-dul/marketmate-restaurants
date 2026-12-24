@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createMarketMate } from './server.mjs';
 
-test('workspace data and campaign intake survive migration and restart', async () => {
+test('campaign editing, approval, and export survive migration and restart', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'marketmate-'));
   const database = join(directory, 'test.sqlite');
   let server;
@@ -42,6 +42,9 @@ test('workspace data and campaign intake survive migration and restart', async (
       );
       INSERT INTO restaurants VALUES (1, 'The Tiffin Table', 'Pune, Maharashtra', 'Indian comfort food');
       INSERT INTO requests (restaurant_id, message) VALUES (1, 'Saved before Day 2');
+    `);
+    legacy.exec(`
+      CREATE TABLE campaign_drafts (brief_id INTEGER PRIMARY KEY REFERENCES campaign_briefs(id), content TEXT NOT NULL);
     `);
     legacy.close();
     await start();
@@ -170,13 +173,51 @@ test('workspace data and campaign intake survive migration and restart', async (
       name: selectedDish.name, price: String(selectedDish.price_paise / 100), available: false,
     }, finalOwner);
     assert.equal(updated.status, 200);
-    const refreshed = await call(draftPath, {}, finalOwner);
+    const refreshed = await call(draftPath, { revision: 1 }, finalOwner);
     assert.equal(refreshed.status, 200);
     const { draft: fallback } = await refreshed.json();
     assert.ok(!fallback.offer.includes(selectedDish.name));
     assert.equal(fallback.poster.price, '');
     assert.notEqual(fallback.poster.headline, selectedDish.name);
     assert.ok(fallback.review.some(check => check.includes('now unavailable')));
+
+    const campaignPath = '/api/campaigns/' + next.id;
+    const approval = { revision: 1, confirmed: true };
+    const edits = {
+      revision: 1, timing: 'Saturday lunch', offer: 'Come try the weekend menu.',
+      callToAction: 'Visit Tiffin Table Pune.',
+      captions: ['Saturday lunch at Tiffin Table Pune.', 'Join us for lunch this Saturday.'],
+      suggestedBudget: 700,
+    };
+    const exportPath = revision => campaignPath + '/captions?revision=' + revision;
+    const staffFinal = await login('staff');
+    assert.equal((await call(campaignPath + '/edit', edits, staffFinal)).status, 403);
+    assert.equal((await call(campaignPath + '/approve', approval, staffFinal)).status, 403);
+    assert.equal((await call(campaignPath + '/approve', { revision: 1 }, finalOwner)).status, 400);
+    assert.equal((await call(exportPath(1), undefined, finalOwner)).status, 409);
+    assert.equal((await call(campaignPath + '/approve', approval, finalOwner)).status, 200);
+    assert.equal((await call(campaignPath + '/approve', approval, finalOwner)).status, 200);
+    assert.equal((await call(campaignPath + '/edit', { ...edits, suggestedBudget: 3001 }, finalOwner)).status, 400);
+    assert.equal((await call(campaignPath + '/edit', edits, finalOwner)).status, 200);
+    assert.equal((await call(campaignPath + '/edit', edits, finalOwner)).status, 409);
+    assert.equal((await call(campaignPath + '/draft', { revision: 1 }, finalOwner)).status, 409);
+    assert.equal((await call(campaignPath + '/approve', approval, finalOwner)).status, 409);
+    assert.equal((await call(exportPath(1), undefined, finalOwner)).status, 409);
+    assert.equal((await call(exportPath(2), undefined, finalOwner)).status, 409);
+    assert.equal((await call(campaignPath + '/approve', { ...approval, revision: 2 }, finalOwner)).status, 200);
+    await stop();
+    await start();
+    const exportOwner = await login('owner');
+    const exported = await call(exportPath(2), undefined, exportOwner);
+    assert.equal(exported.status, 200);
+    assert.match(exported.headers.get('content-disposition'), /attachment.*-v2\.txt/);
+    assert.match(await exported.text(), /Saturday lunch at Tiffin Table Pune/);
+    const approvedWorkspace = await (await call('/api/workspace', undefined, exportOwner)).json();
+    const approvedBrief = approvedWorkspace.campaigns.completed.find(item => item.id === next.id);
+    assert.equal(approvedBrief.draftRevision, 2);
+    assert.deepEqual(approvedBrief.approvals.map(item => item.revision), [2, 1]);
+    assert.equal(approvedBrief.draft.poster.timing, edits.timing);
+    assert.equal(approvedBrief.draft.budget.reserve, 2300);
   } finally {
     if (server?.listening) await stop();
     await rm(directory, { recursive: true, force: true, maxRetries: 4 });

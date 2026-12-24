@@ -28,6 +28,8 @@ Open a saved brief and select **Create campaign draft** to get a proposed offer,
 
 Open **Design and download poster** in a campaign draft. The poster carries over the restaurant name, featured dish and listed price when applicable, timing, location and public contact. Change the headline or palette, and optionally choose a PNG, JPEG or WebP photo up to 10 MB. Download a 1080 × 1350 PNG. Photos and design edits stay in the open browser preview. For drafts saved before Day 5, use **Refresh draft from restaurant details** to enable poster design.
 
+Under **Owner review**, edit the timing, offer, call to action, captions, or proposed spend. Saving changes creates a new version and keeps the previous approval in **Approval history**. Review the current version, check the confirmation box, and select **Approve this version** to unlock **Copy captions** and **Download captions (.txt)**. Approval records the saved campaign for review and export. Poster headline, palette and photo adjustments made in the poster preview are temporary.
+
 Run `npm.cmd test` to verify the Day 1 database upgrade, profile and menu changes, campaign intake and draft generation, persistence and demo role boundaries.
 
 ## Ten development sessions
