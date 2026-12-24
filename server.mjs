@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { listMenu, readRestaurant, saveMenuItem, removeMenuItem, saveRestaurant, setupRestaurantDetails } from './restaurant.mjs';
 import { answerBrief, campaignWorkspace, setupCampaignIntake, startBrief } from './campaign-intake.mjs';
-import { saveCampaignDraft, setupCampaignDrafts } from './campaign-draft.mjs';
+import { approveCampaignDraft, approvedCaptions, editCampaignDraft, saveCampaignDraft, setupCampaignDrafts } from './campaign-draft.mjs';
 import { demoCampaignProvider } from './campaign-provider.mjs';
 
 const assets = new Map([
@@ -116,14 +116,40 @@ export function createMarketMate(databasePath, { campaignProvider = demoCampaign
         return json(response, answerPath ? 200 : 201, campaignWorkspace(db, restaurantId, listMenu(db, restaurantId), campaignProvider));
       }
 
-      const draftPath = path.match(/^\/api\/campaigns\/(\d+)\/draft$/);
-      if (request.method === 'POST' && draftPath) {
-        if (role !== 'owner') return json(response, 403, { error: 'Only the owner can create a campaign draft.' });
-        await readJson(request);
-        const restaurant = readRestaurant(db, restaurantId);
-        const menu = listMenu(db, restaurantId);
-        const draft = saveCampaignDraft(db, restaurantId, Number(draftPath[1]), restaurant, menu);
-        return json(response, 200, { draft });
+      const draftPath = path.match(/^\/api\/campaigns\/(\d+)\/(draft|edit|approve|captions)$/);
+      if (draftPath) {
+        const id = Number(draftPath[1]);
+        const action = draftPath[2];
+        if (role !== 'owner') return json(response, 403, { error: 'Only the owner can manage campaign drafts.' });
+        if (action === 'captions' && request.method === 'GET') {
+          const revision = Number(new URL(request.url, 'http://localhost').searchParams.get('revision'));
+          const captions = approvedCaptions(db, restaurantId, id, revision);
+          response.writeHead(200, {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="marketmate-captions-' + id + '-v' + revision + '.txt"',
+            'Cache-Control': 'no-store',
+          });
+          return response.end(captions);
+        }
+        if (request.method === 'POST' && action !== 'captions') {
+          const body = await readJson(request);
+          const revision = body?.revision ?? null;
+          if (action === 'draft') {
+            const restaurant = readRestaurant(db, restaurantId);
+            const menu = listMenu(db, restaurantId);
+            const draft = saveCampaignDraft(db, restaurantId, id, restaurant, menu, revision);
+            return json(response, 200, { draft });
+          }
+          if (action === 'edit') {
+            editCampaignDraft(db, restaurantId, id, revision, body);
+          } else {
+            if (body?.confirmed !== true) {
+              return json(response, 400, { error: 'Confirm that you reviewed the draft before approving.' });
+            }
+            approveCampaignDraft(db, restaurantId, id, revision);
+          }
+          return json(response, 200, { saved: true });
+        }
       }
 
       if (request.method === 'POST' && path === '/api/restaurant') {

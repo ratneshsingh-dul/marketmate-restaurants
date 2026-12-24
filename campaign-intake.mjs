@@ -40,17 +40,24 @@ function questionFor(brief, menu) {
 
 export function campaignWorkspace(db, restaurantId, menu, provider) {
   const briefs = db.prepare(`
-    SELECT b.*, d.content AS draft_content
+    SELECT b.*, d.content AS draft_content, d.revision AS draftRevision
     FROM campaign_briefs b LEFT JOIN campaign_drafts d ON d.brief_id = b.id
     WHERE b.restaurant_id = ? ORDER BY b.id DESC
   `).all(restaurantId).map(({ draft_content, restaurant_id, ...brief }) => ({
     ...brief, draft: draft_content ? JSON.parse(draft_content) : null,
   }));
+  const approvals = db.prepare(`
+    SELECT a.brief_id, a.revision, a.approved_at FROM campaign_approvals a
+    JOIN campaign_briefs b ON b.id = a.brief_id
+    WHERE b.restaurant_id = ? ORDER BY a.revision DESC
+  `).all(restaurantId);
   const open = briefs.find(brief => brief.version < 3);
   return {
     provider: provider.name,
     current: open ? { ...open, question: questionFor(open, menu) } : null,
-    completed: briefs.filter(brief => brief.version === 3),
+    completed: briefs.filter(brief => brief.version === 3).map(brief => ({
+      ...brief, approvals: approvals.filter(approval => approval.brief_id === brief.id),
+    })),
   };
 }
 
