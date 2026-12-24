@@ -81,3 +81,9 @@ summary { cursor: pointer; }
   border-radius: .4rem;
 }
 .poster-editor [role="status"]:empty { display: none; }
+
+.campaign-review { margin-top: 1.1rem; border-top: 1px solid #dbe1d7; }
+.campaign-edit form > label:not(:first-child) { margin-top: .75rem; }
+.caption-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem; margin-top: .8rem; }
+.caption-actions a { color: #234f39; font-weight: 700; }
+.approval-history { margin-top: .8rem; }

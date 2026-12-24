@@ -97,10 +97,50 @@ function campaignAnswer(question) {
   </select>`;
 }
 
-function draftView(draft, id) {
+function campaignReview(brief) {
+  const { draft, id, draftRevision, approvals } = brief;
+  const approved = approvals.some(entry => entry.revision === draftRevision);
+  const exportUrl = '/api/campaigns/' + id + '/captions?revision=' + draftRevision;
+  const fields = [
+    ['timing', 'Promotion timing', draft.timing, 160],
+    ['offer', 'Offer', draft.offer, 500],
+    ['callToAction', 'Call to action', draft.callToAction, 400],
+    ...draft.captions.map((caption, index) => ['caption-' + index, caption.label + ' caption', caption.text, 1200]),
+  ];
+  return `<section class="campaign-review" aria-label="Owner review">
+    <h5>Owner review</h5>
+    <p><strong>Version ${draftRevision} · ${approved ? 'Approved' : 'Needs approval'}</strong></p>
+    <details class="campaign-edit">
+      <summary>Edit campaign</summary>
+      <form data-review-action="edit" data-saved-id="${id}" data-revision="${draftRevision}">
+        ${fields.map(([name, label, value, limit]) => `<label for="edit-${id}-${name}">${escape(label)}</label>
+          <textarea id="edit-${id}-${name}" name="${name}" required maxlength="${limit}" rows="${name.startsWith('caption-') ? 4 : 2}">${escape(value)}</textarea>`).join('')}
+        <label for="edit-${id}-budget">Suggested spend (₹)</label>
+        <input id="edit-${id}-budget" name="suggestedBudget" type="number" min="0" max="${draft.budget.max}" step="1"
+          value="${draft.budget.suggested}" required>
+        <button>Save campaign edits</button>
+      </form>
+    </details>
+    ${approved ? `<div class="caption-actions">
+      <button type="button" class="secondary" data-copy-captions="${exportUrl}">Copy captions</button>
+      <a href="${exportUrl}" download>Download captions (.txt)</a>
+    </div>` : `<form data-review-action="approve" data-saved-id="${id}" data-revision="${draftRevision}">
+      <label class="availability"><input type="checkbox" name="confirmed" required> I reviewed this campaign’s offer, timing, captions and budget.</label>
+      <button>Approve this version</button>
+    </form>`}
+    ${approvals.length ? `<details class="approval-history"><summary>Approval history</summary><ul>
+      ${approvals.map(entry => `<li>Version ${entry.revision} · <time datetime="${escape(entry.approved_at)}">${escape(
+        new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(entry.approved_at))
+      )}</time></li>`).join('')}</ul></details>` : ''}
+  </section>`;
+}
+
+function draftView(brief) {
+  const { draft, id } = brief;
   return `<div class="draft" tabindex="-1">
     <h4>Campaign draft</h4>
     <dl>
+      <dt>Promotion timing</dt><dd>${escape(draft.timing)}</dd>
       <dt>Proposed offer</dt><dd>${escape(draft.offer)}</dd>
       <dt>Call to action</dt><dd>${escape(draft.callToAction)}</dd>
       <dt>Budget proposal</dt>
@@ -115,6 +155,7 @@ function draftView(draft, id) {
     <ol>${draft.schedule.map(step => `<li>${escape(step)}</li>`).join('')}</ol>
     <h5>Check before posting</h5>
     <ul>${draft.review.map(check => `<li>${escape(check)}</li>`).join('')}</ul>
+    ${campaignReview(brief)}
     ${posterEditor(draft.poster, id, escape)}
   </div>`;
 }
@@ -138,8 +179,8 @@ function campaignSection({ current, completed, provider }) {
     ${completed.length ? `<section class="campaign-history" aria-label="Saved campaign briefs"><h3>Saved campaign briefs</h3>
       ${completed.map((brief, index) => `<details data-saved-brief="${brief.id}" ${index === 0 ? 'open' : ''}>
         <summary>${escape(brief.goal)}</summary>${briefFacts(brief)}
-        ${brief.draft ? draftView(brief.draft, brief.id) : ''}
-        <button type="button" class="${brief.draft ? 'secondary' : ''}" data-draft="${brief.id}">
+        ${brief.draft ? draftView(brief) : ''}
+        <button type="button" class="${brief.draft ? 'secondary' : ''}" data-draft="${brief.id}" data-revision="${brief.draftRevision ?? ''}">
           ${brief.draft ? 'Refresh draft from restaurant details' : 'Create campaign draft'}
         </button>
       </details>`).join('')}
@@ -215,18 +256,37 @@ async function act(control, action) {
   }
 }
 
+async function showSavedDraft(id, message) {
+  await render();
+  const brief = workspace.querySelector('[data-saved-brief="' + id + '"]');
+  brief.open = true;
+  brief.querySelector('.draft').focus();
+  feedback.textContent = message;
+}
+
 workspace.addEventListener('click', event => {
-  const control = event.target.closest('[data-role], [data-refresh], [data-remove], [data-draft]');
+  const control = event.target.closest('[data-role], [data-refresh], [data-remove], [data-draft], [data-copy-captions]');
   if (!control) return;
+  if ('copyCaptions' in control.dataset) {
+    act(control, async () => {
+      const response = await fetch(control.dataset.copyCaptions);
+      if (!response.ok) throw new Error((await response.json()).error);
+      const captions = await response.text();
+      try {
+        await navigator.clipboard.writeText(captions);
+      } catch {
+        throw new Error('Clipboard access is unavailable. Use Download captions.');
+      }
+      feedback.textContent = 'Captions copied.';
+    });
+    return;
+  }
   if ('draft' in control.dataset) {
     const id = control.dataset.draft;
     act(control, async () => {
-      await api('/api/campaigns/' + id + '/draft', {});
-      await render();
-      const brief = workspace.querySelector('[data-saved-brief="' + id + '"]');
-      brief.open = true;
-      brief.querySelector('.draft').focus();
-      feedback.textContent = 'Campaign draft saved for review.';
+      const revision = control.dataset.revision ? Number(control.dataset.revision) : null;
+      await api('/api/campaigns/' + id + '/draft', { revision });
+      await showSavedDraft(id, 'Campaign draft saved for review.');
     });
     return;
   }
@@ -254,6 +314,19 @@ workspace.addEventListener('submit', event => {
   const form = event.target;
   const data = new FormData(form);
   act(event.submitter, async () => {
+    if ('reviewAction' in form.dataset) {
+      const { reviewAction, savedId, revision } = form.dataset;
+      const body = reviewAction === 'approve' ? { confirmed: data.has('confirmed') } : {
+        timing: data.get('timing'),
+        offer: data.get('offer'),
+        callToAction: data.get('callToAction'),
+        suggestedBudget: Number(data.get('suggestedBudget')),
+        captions: [...data.entries()].filter(([name]) => name.startsWith('caption-')).map(([, value]) => value),
+      };
+      await api('/api/campaigns/' + savedId + '/' + reviewAction, { ...body, revision: Number(revision) });
+      await showSavedDraft(savedId, reviewAction === 'approve' ? 'Campaign version approved.' : 'Campaign edits saved.');
+      return;
+    }
     if (form.id === 'start-campaign') {
       await api('/api/campaigns', { goal: data.get('goal') });
       await render();
